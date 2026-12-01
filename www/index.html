@@ -6861,8 +6861,10 @@ history.replaceState({ biblia: true }, '', '#biblia');
 // ═══════════════════════════════════════════════
 //  DICIONÁRIO BÍBLICO
 // ═══════════════════════════════════════════════
-var dictCurrentQuery = '';
-var dictCurrentWord  = '';
+var dictCurrentQuery  = '';
+var dictCurrentWord   = '';
+var dictFilteredKeys  = [];
+var dictCurrentRefs   = [];
 
 function openDicionario(prefill) {
   openPanel('dict-panel');
@@ -6901,13 +6903,15 @@ function dictShowList() {
   var countEl = document.getElementById('dict-count');
   countEl.textContent = keys.length + ' verbete' + (keys.length !== 1 ? 's' : '');
 
+  dictFilteredKeys = keys;
+
   var html = '';
   if (keys.length === 0) {
     html = '<div style="padding:24px 16px;text-align:center;color:var(--text-muted);font-family:Lato,sans-serif;font-size:14px;">Nenhum verbete encontrado.<br>Tente outro termo.</div>';
   } else {
-    keys.forEach(function(word) {
+    keys.forEach(function(word, i) {
       var preview = (dic[word].def || '').substring(0, 80) + '…';
-      html += '<div class="dict-entry" onclick="dictShowEntry(' + JSON.stringify(word) + ')">' +
+      html += '<div class="dict-entry" onclick="dictShowEntry(' + i + ')">' +
               '<div class="dict-entry-word">' + word + '</div>' +
               '<div class="dict-entry-preview">' + preview + '</div>' +
               '</div>';
@@ -6916,7 +6920,9 @@ function dictShowList() {
   document.getElementById('dict-results').innerHTML = html;
 }
 
-function dictShowEntry(word) {
+function dictShowEntry(idx) {
+  var word = (typeof idx === 'number') ? dictFilteredKeys[idx] : idx;
+  if (!word) return;
   var dic = (typeof DICIONARIO_BIBLICO !== 'undefined') ? DICIONARIO_BIBLICO : {};
   var entry = dic[word];
   if (!entry) return;
@@ -6928,17 +6934,19 @@ function dictShowEntry(word) {
   document.getElementById('dict-detail-def').textContent  = entry.def || '';
 
   var refsEl = document.getElementById('dict-detail-refs');
-  var refs = entry.refs || [];
-  if (refs.length) {
-    refsEl.innerHTML = refs.map(function(r) {
-      return '<span class="dict-ref-chip" onclick="dictGoRef(' + JSON.stringify(r) + ')">' + r + '</span>';
+  dictCurrentRefs = entry.refs || [];
+  if (dictCurrentRefs.length) {
+    refsEl.innerHTML = dictCurrentRefs.map(function(r, i) {
+      return '<span class="dict-ref-chip" onclick="dictGoRef(' + i + ')">' + r + '</span>';
     }).join('');
   } else {
     refsEl.innerHTML = '';
   }
 }
 
-function dictGoRef(ref) {
+function dictGoRef(idx) {
+  var ref = (typeof idx === 'number') ? dictCurrentRefs[idx] : idx;
+  if (!ref) return;
   // Tenta navegar para a referência — ex: "Gn 1:1" ou "Jo 3:16"
   // Reusa a função de busca existente se disponível
   closePanel('dict-panel');
