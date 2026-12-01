@@ -1,72 +1,74 @@
-/**
- * Service Worker — Bíblia Harpa Offline
- * Estratégia: Cache-First para todos os assets locais.
- * Arquivos grandes (Biblia_data_*.js) são cacheados na primeira requisição (lazy).
- */
+const CACHE_NAME = 'biblia-jfa-v5';
 
-const CACHE_VERSION = 'biblia-harpa-v1';
-
-// Assets do app-shell — cacheados no install (rápidos de baixar)
-const SHELL_ASSETS = [
+const APP_SHELL = [
   './',
-  './index.html',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-  './back-navigation.js',
-  './bible-versions-FINAL-v2.js',
-  './Harpa_data.js',
+  'index.html',
+  'manifest.json',
+  'icon-192.png',
+  'icon-512.png',
+  'back-navigation.js',
+  'bible-versions-FINAL-v2.js',
+  'dicionario_biblico.js',
 ];
 
-// ── INSTALL: pré-cacheia o app-shell ─────────────────────────────────────────
+const DATA_FILES = [
+  'Biblia_data_JFA.js',
+  'Biblia_data_KJF.js',
+  'Biblia_data_NTLH.js',
+  'Biblia_data_NVI.js',
+  'Harpa_data.js',
+];
+
+const ALL_ASSETS = [...APP_SHELL, ...DATA_FILES];
+
+// Instalar: pré-cachear todos os assets
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_VERSION).then(cache => {
-      return cache.addAll(SHELL_ASSETS);
-    }).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then(cache => cache.addAll(ALL_ASSETS))
+      .then(() => self.skipWaiting())
   );
 });
 
-// ── ACTIVATE: remove caches de versões antigas ────────────────────────────────
+// Ativar: limpar caches antigos
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(
-        keys
-          .filter(key => key !== CACHE_VERSION)
-          .map(key => caches.delete(key))
-      )
+      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
 
-// ── FETCH: Cache-First, com fallback à rede e cache lazy para arquivos grandes ─
+// Fetch: app shell = network-first; dados grandes = cache-first
 self.addEventListener('fetch', event => {
-  // Ignora requests não-GET e cross-origin
-  if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+  const pathname = url.pathname.split('/').pop();
+  const isDataFile = DATA_FILES.some(f => pathname === f);
+  const isIcon = pathname === 'icon-192.png' || pathname === 'icon-512.png';
 
-  event.respondWith(
-    caches.open(CACHE_VERSION).then(async cache => {
-      const cached = await cache.match(event.request);
-      if (cached) return cached;
-
-      // Não está no cache: busca na rede e guarda (lazy cache para dados grandes)
-      try {
-        const response = await fetch(event.request);
-        if (response && response.status === 200) {
-          cache.put(event.request, response.clone());
-        }
-        return response;
-      } catch {
-        // Offline e não cacheado: retorna o index.html como fallback
-        const fallback = await cache.match('./index.html');
-        return fallback || new Response('Offline — abra o app conectado pelo menos uma vez.', {
-          status: 503,
-          headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+  if (isDataFile || isIcon) {
+    // Cache-first para arquivos grandes e ícones
+    event.respondWith(
+      caches.match(event.request).then(cached => {
+        if (cached) return cached;
+        return fetch(event.request).then(response => {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+          return response;
         });
-      }
-    })
-  );
+      })
+    );
+  } else {
+    // Network-first para app shell
+    event.respondWith(
+      fetch(event.request)
+        .then(response => {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+          return response;
+        })
+        .catch(() => caches.match(event.request)
+          .then(cached => cached || caches.match('index.html'))
+        )
+    );
+  }
 });
