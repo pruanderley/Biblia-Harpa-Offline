@@ -61,13 +61,14 @@ jobs:
           cp icon-192.png www/icon-192.png
           cp icon-512.png www/icon-512.png
           mkdir -p resources
+          # Prefere icon.png (1024×1024); senão usa icon-512.png como fallback
           if [ -f "icon.png" ]; then
             cp icon.png resources/icon.png
-            npx @capacitor/assets generate --android
           else
-            echo "⚠️  icon.png não encontrado — ícones Android serão os padrões do Capacitor"
-            echo "    Adicione icon.png (1024×1024 px) na raiz do repo para corrigir."
+            cp icon-512.png resources/icon.png
+            echo "ℹ️  Usando icon-512.png como fonte. Para qualidade máxima, adicione icon.png (1024×1024 px)."
           fi
+          npx @capacitor/assets generate --android
 
       - name: Corrigir tela branca
         run: |
