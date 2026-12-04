@@ -6944,17 +6944,116 @@ function dictShowEntry(idx) {
   }
 }
 
+// Tabela de abreviaturas PT → índice do livro (0-based)
+var DICT_BOOK_MAP = {
+  'Gn':0,'Gênesis':0,'Genesis':0,
+  'Êx':1,'Ex':1,'Êxodo':1,'Exodo':1,
+  'Lv':2,'Lv.':2,'Levítico':2,
+  'Nm':3,'Núm':3,'Números':3,
+  'Dt':4,'Deuteronômio':4,
+  'Js':5,'Josué':5,
+  'Jz':6,'Juízes':6,
+  'Rute':7,'Rt':7,
+  '1Sm':8,'1 Sm':8,'1Samuel':8,
+  '2Sm':9,'2 Sm':9,'2Samuel':9,
+  '1Rs':10,'1 Rs':10,'1Reis':10,
+  '2Rs':11,'2 Rs':11,'2Reis':11,
+  '1Cr':12,'1 Cr':12,'1Crônicas':12,
+  '2Cr':13,'2 Cr':13,'2Crônicas':13,
+  'Ed':14,'Esdras':14,
+  'Ne':15,'Neemias':15,
+  'Et':16,'Ester':16,
+  'Jó':17,'Jo':42, // Jo = João (NT), Jó = Jó (AT) — tratado abaixo
+  'Sl':18,'Salmos':18,'Sal':18,
+  'Pv':19,'Provérbios':19,
+  'Ec':20,'Eclesiastes':20,
+  'Ct':21,'Cânticos':21,
+  'Is':22,'Isaías':22,
+  'Jr':23,'Jeremias':23,
+  'Lm':24,'Lamentações':24,
+  'Ez':25,'Ezequiel':25,
+  'Dn':26,'Daniel':26,
+  'Os':27,'Oséias':27,
+  'Jl':28,'Joel':28,
+  'Am':29,'Amós':29,
+  'Ob':30,'Obadias':30,
+  'Jn':31,'Jonas':31,
+  'Mq':32,'Miquéias':32,
+  'Na':33,'Naum':33,
+  'Hc':34,'Habacuque':34,
+  'Sf':35,'Sofonias':35,
+  'Ag':36,'Ageu':36,
+  'Zc':37,'Zacarias':37,
+  'Ml':38,'Malaquias':38,
+  'Mt':39,'Mateus':39,
+  'Mc':40,'Marcos':40,
+  'Lc':41,'Lucas':41,
+  'Jo':42,'João':42,
+  'At':43,'Atos':43,
+  'Rm':44,'Romanos':44,
+  '1Co':45,'1 Co':45,'1Coríntios':45,
+  '2Co':46,'2 Co':46,'2Coríntios':46,
+  'Gl':47,'Gálatas':47,
+  'Ef':48,'Efésios':48,
+  'Fp':49,'Filipenses':49,
+  'Cl':50,'Colossenses':50,
+  '1Ts':51,'1 Ts':51,'1Tessalonicenses':51,
+  '2Ts':52,'2 Ts':52,'2Tessalonicenses':52,
+  '1Tm':53,'1 Tm':53,'1Timóteo':53,
+  '2Tm':54,'2 Tm':54,'2Timóteo':54,
+  'Tt':55,'Tito':55,
+  'Fm':56,'Filemom':56,
+  'Hb':57,'Hebreus':57,
+  'Tg':58,'Tiago':58,
+  '1Pe':59,'1 Pe':59,'1Pedro':59,
+  '2Pe':60,'2 Pe':60,'2Pedro':60,
+  '1Jo':61,'1 Jo':61,'1João':61,
+  '2Jo':62,'2 Jo':62,'2João':62,
+  '3Jo':63,'3 Jo':63,'3João':63,
+  'Jd':64,'Judas':64,
+  'Ap':65,'Apocalipse':65
+};
+
+function dictParseRef(ref) {
+  // Exemplo: "Jo 16:7", "Gn 1:1", "1Rs 15:9-24", "Êx 4:14"
+  // Remove intervalo de versículos (pega só o primeiro)
+  var s = ref.trim().replace(/[–—]/g, '-');
+  // Tenta match: prefixo numérico opcional + abreviatura + espaço + cap:vers
+  var m = s.match(/^(\d?\s*[A-ZÀ-Ÿa-zà-ÿ]+\.?)\s+(\d+):(\d+)/);
+  if (!m) return null;
+  var abbr = m[1].replace(/\s+/g,''); // ex: "1Rs", "Jo", "Êx"
+  var cap  = parseInt(m[2], 10) - 1;  // 0-based
+  var vers = parseInt(m[3], 10) - 1;  // 0-based
+  // "Jó" = AT (livro 17), "Jo" = NT João (livro 42)
+  var bi = DICT_BOOK_MAP[abbr];
+  if (bi === undefined) {
+    // Tenta sem acento
+    var noAccent = abbr.normalize('NFD').replace(/[̀-ͯ]/g,'');
+    bi = DICT_BOOK_MAP[noAccent];
+  }
+  if (bi === undefined) return null;
+  return { bi: bi, ci: cap, vi: vers };
+}
+
 function dictGoRef(idx) {
   var ref = (typeof idx === 'number') ? dictCurrentRefs[idx] : idx;
   if (!ref) return;
-  // Tenta navegar para a referência — ex: "Gn 1:1" ou "Jo 3:16"
-  // Reusa a função de busca existente se disponível
-  closePanel('dict-panel');
-  var inp = document.getElementById('search-input');
-  if (inp) {
-    inp.value = ref;
-    openPanel('search-panel');
-    if (typeof doSearch === 'function') doSearch();
+  var parsed = dictParseRef(ref);
+  if (parsed && typeof goToVerse === 'function' && bibleData && bibleData[parsed.bi]) {
+    // Navega diretamente ao versículo
+    closePanel('dict-panel');
+    setTimeout(function() {
+      goToVerse(parsed.bi, parsed.ci, parsed.vi);
+    }, 150);
+  } else {
+    // Fallback: pesquisa pelo texto da referência
+    closePanel('dict-panel');
+    var inp = document.getElementById('search-input');
+    if (inp) {
+      inp.value = ref;
+      openPanel('search-panel');
+      if (typeof doSearch === 'function') doSearch();
+    }
   }
 }
 
