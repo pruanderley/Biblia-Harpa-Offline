@@ -2793,6 +2793,7 @@ let currentFontSize = 18;
 let currentSpacing = 1.8;
 let currentFont = 'garamond';
 let isLight = false;
+let _settingsReady = false; // impede salvar configurações padrão antes de carregar as salvas
 let currentStatusBarColor = '#C8962D';
 var _savedScrollPos = 0;
 let isReadingMode = false;
@@ -2834,6 +2835,7 @@ function _tryInit() {
     loadHistory();
     loadChaptersRead();
     loadSettings();
+    _settingsReady = true;
     buildBookSelect();
     renderChapter();
     _autoShowVerseDay();
@@ -4978,6 +4980,7 @@ function toggleVerseNumbers() {
 }
 
 function saveSettings() {
+  if (!_settingsReady) return;
   try {
     var content = document.getElementById('content');
     localStorage.setItem('jfa_settings', JSON.stringify({
